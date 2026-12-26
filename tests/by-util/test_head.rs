@@ -1487,3 +1487,24 @@ fn test_header_quotes_name_with_control_char() {
         .succeeds()
         .stdout_only("==> 'tab'$'\\t''here' <==\nt\n");
 }
+
+/// A file that cannot be read is not a write error, and the next file is still printed.
+#[cfg(target_os = "linux")]
+#[uutests::wasi_ignore(HostPathsNotVisible)]
+#[rstest::rstest]
+#[case::first_bytes("-c1", "x")]
+#[case::first_lines("-n1", "x\n")]
+#[case::all_but_last_bytes("-c-1", "x\ny")]
+#[case::all_but_last_lines("-n-1", "x\n")]
+#[case::all_but_zero("-n-0", "x\ny\n")]
+fn test_read_error_and_next_operand(#[case] mode: &str, #[case] next: &str) {
+    let scene = TestScenario::new(util_name!());
+    scene.fixtures.write("next", "x\ny\n");
+    // Address 0 of a process is never mapped.
+    scene
+        .ucmd()
+        .args(&[mode, "/proc/self/mem", "next"])
+        .fails_with_code(1)
+        .stderr_is("head: error reading '/proc/self/mem': Input/output error\n")
+        .stdout_is(format!("==> /proc/self/mem <==\n\n==> next <==\n{next}"));
+}

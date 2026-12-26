@@ -12,7 +12,7 @@ use std::fs::{File, Metadata};
 use std::io::{self, BufWriter, IsTerminal, Read, Seek, SeekFrom, Write};
 use std::num::TryFromIntError;
 #[cfg(unix)]
-use std::os::fd::AsFd;
+use std::os::fd::{AsFd, BorrowedFd};
 #[cfg(windows)]
 use std::path::Path;
 use std::path::PathBuf;
@@ -208,6 +208,44 @@ impl HeadOptions {
     }
 }
 
+/// A reader that stores why it failed, as `io::copy` returns the errors of its
+/// reader and its writer alike.
+struct Input<'a, R> {
+    inner: R,
+    error: &'a mut Option<String>,
+}
+
+impl<'a, R> Input<'a, R> {
+    fn new(inner: R, error: &'a mut Option<String>) -> Self {
+        Self { inner, error }
+    }
+}
+
+type InputFile<'a> = Input<'a, &'a mut File>;
+
+impl<R: Read> Read for Input<'_, R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.inner.read(buf).inspect_err(|err| {
+            if err.kind() != io::ErrorKind::Interrupted {
+                *self.error = Some(strip_errno(err));
+            }
+        })
+    }
+}
+
+impl Seek for InputFile<'_> {
+    fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
+        self.inner.seek(pos)
+    }
+}
+
+#[cfg(unix)]
+impl AsFd for InputFile<'_> {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.inner.as_fd()
+    }
+}
+
 #[inline]
 fn wrap_in_stdout_error(err: io::Error) -> io::Error {
     io::Error::new(
@@ -218,7 +256,7 @@ fn wrap_in_stdout_error(err: io::Error) -> io::Error {
 
 // zero-copy fast-path
 #[cfg(any(target_os = "linux", target_os = "android"))]
-fn print_n_bytes(input: impl AsFd, n: u64, out: &mut impl Write) -> io::Result<u64> {
+fn print_n_bytes(input: impl AsFd + Read, n: u64, out: &mut impl Write) -> io::Result<u64> {
     // This writes to stdout directly, after what is buffered in `out`.
     flush_stdout(out)?;
     uucore::pipes::send_n_bytes(input, io::stdout(), n).map_err(wrap_in_stdout_error)
@@ -232,12 +270,7 @@ fn print_n_bytes(input: impl Read, n: u64, out: &mut impl Write) -> io::Result<u
     io::copy(&mut reader, out).map_err(wrap_in_stdout_error)
 }
 
-fn print_n_lines(
-    input: &mut impl io::BufRead,
-    n: u64,
-    separator: u8,
-    out: &mut impl Write,
-) -> io::Result<u64> {
+fn print_n_lines(input: impl Read, n: u64, separator: u8, out: &mut impl Write) -> io::Result<u64> {
     // Read the first `n` lines from the `input` reader.
     let mut reader = take_lines(input, n, separator);
 
@@ -366,7 +399,7 @@ where
     }
 }
 
-fn is_seekable(input: &mut File) -> bool {
+fn is_seekable(input: &mut InputFile) -> bool {
     let current_pos = input.stream_position();
     current_pos.is_ok()
         && input.seek(SeekFrom::End(0)).is_ok()
@@ -374,7 +407,7 @@ fn is_seekable(input: &mut File) -> bool {
 }
 
 fn head_backwards_file(
-    input: &mut File,
+    input: &mut InputFile,
     st: &Metadata,
     options: &HeadOptions,
     out: &mut impl Write,
@@ -388,12 +421,14 @@ fn head_backwards_file(
 }
 
 fn head_backwards_without_seek_file(
-    input: &mut File,
+    input: &mut InputFile,
     options: &HeadOptions,
     out: &mut impl Write,
 ) -> io::Result<u64> {
     match options.mode {
         Mode::AllButLastBytes(n) => print_but_last_n_bytes(input, n, out),
+        // The whole input. Unlike `io::copy` from a wrapped file, this is zero-copy.
+        Mode::AllButLastLines(0) => print_n_bytes(input, i64::MAX as u64, out),
         Mode::AllButLastLines(n) => {
             print_but_last_n_lines(input, n, options.line_ending.into(), out)
         }
@@ -402,7 +437,7 @@ fn head_backwards_without_seek_file(
 }
 
 fn head_backwards_on_seekable_file(
-    input: &mut File,
+    input: &mut InputFile,
     size: u64,
     options: &HeadOptions,
     out: &mut impl Write,
@@ -459,7 +494,7 @@ fn head_file(
         return Ok(0);
     }
 
-    let mut report_error = |key: &str, err: String| {
+    let report_error = |out: &mut _, key: &str, err: String| {
         let name = if operand == "-" {
             translate!("head-name-stdin").quote().to_string()
         } else {
@@ -472,22 +507,32 @@ fn head_file(
 
     let metadata = input.metadata();
     if metadata.as_ref().is_ok_and(Metadata::is_dir) {
-        return report_error("head-error-reading-file", directory_read_error(input));
+        return report_error(out, "head-error-reading-file", directory_read_error(input));
     }
 
+    let mut read_error = None;
     // Forward counts only need the stream, even if fstat failed.
-    match options.mode {
-        Mode::FirstBytes(n) => print_n_bytes(input, n, out),
+    let result = match options.mode {
+        Mode::FirstBytes(n) => print_n_bytes(Input::new(input, &mut read_error), n, out),
         Mode::FirstLines(n) => print_n_lines(
-            &mut io::BufReader::with_capacity(BUF_SIZE, input),
+            Input::new(
+                io::BufReader::with_capacity(BUF_SIZE, input),
+                &mut read_error,
+            ),
             n,
             options.line_ending.into(),
             out,
         ),
         Mode::AllButLastBytes(_) | Mode::AllButLastLines(_) => match metadata {
-            Ok(st) => head_backwards_file(input, &st, options, out),
-            Err(err) => report_error("head-error-cannot-fstat", strip_errno(&err)),
+            Ok(st) => {
+                head_backwards_file(&mut Input::new(input, &mut read_error), &st, options, out)
+            }
+            Err(err) => return report_error(out, "head-error-cannot-fstat", strip_errno(&err)),
         },
+    };
+    match read_error {
+        Some(err) => report_error(out, "head-error-reading-file", err),
+        None => result,
     }
 }
 
