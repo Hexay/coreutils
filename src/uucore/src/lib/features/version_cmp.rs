@@ -40,31 +40,19 @@ fn version_non_digit_cmp(a: &[u8], b: &[u8], ignore_case: bool) -> Ordering {
 
 /// Remove file endings matching the regex `(\.[A-Za-z~][A-Za-z0-9~]*)*$`
 fn remove_file_ending(a: &[u8]) -> &[u8] {
-    let mut ending_start = None;
-    let mut prev_was_dot = false;
-    for (idx, &char) in a.iter().enumerate() {
+    let mut stem_len = a.len();
+    // Go backwards, so that only the ending is read and not the whole string.
+    for (idx, &char) in a.iter().enumerate().rev() {
         if char == b'.' {
-            if ending_start.is_none() || prev_was_dot {
-                ending_start = Some(idx);
-            }
-            prev_was_dot = true;
-        } else if prev_was_dot {
-            prev_was_dot = false;
-            if !char.is_ascii_alphabetic() && char != b'~' {
-                ending_start = None;
+            match a.get(idx + 1) {
+                Some(c) if c.is_ascii_alphabetic() || *c == b'~' => stem_len = idx,
+                _ => break,
             }
         } else if !char.is_ascii_alphanumeric() && char != b'~' {
-            ending_start = None;
+            break;
         }
     }
-    if prev_was_dot {
-        ending_start = None;
-    }
-    if let Some(ending_start) = ending_start {
-        &a[..ending_start]
-    } else {
-        a
-    }
+    &a[..stem_len]
 }
 
 /// Compare two version strings.
@@ -180,8 +168,33 @@ fn version_parts_cmp(mut a: &[u8], mut b: &[u8], ignore_case: bool) -> Ordering 
 
 #[cfg(test)]
 mod tests {
-    use crate::version_cmp::{version_cmp, version_cmp_ignore_case};
+    use crate::version_cmp::{remove_file_ending, version_cmp, version_cmp_ignore_case};
     use std::cmp::Ordering;
+
+    #[test]
+    fn test_remove_file_ending() {
+        for (name, stem) in [
+            ("a.tar.gz", "a"),
+            ("a-1.2.tar.gz", "a-1.2"),
+            ("a.b-c.d", "a.b-c"),
+            ("a.1.b", "a.1"),
+            ("a..b", "a."),
+            ("a.b.", "a.b."),
+            ("a.b c", "a.b c"),
+            ("a.~1~", "a"),
+            (".b", ""),
+            (".", "."),
+            ("a", "a"),
+            ("", ""),
+        ] {
+            assert_eq!(
+                remove_file_ending(name.as_bytes()),
+                stem.as_bytes(),
+                "{name}"
+            );
+        }
+    }
+
     #[test]
     fn test_version_cmp() {
         // Identical strings
