@@ -168,6 +168,34 @@ fn test_realpath_logical_mode() {
         .stdout_contains("dir1\n");
 }
 
+#[cfg(unix)]
+#[rstest]
+#[case::parent("../file", "real/file")]
+#[case::above_the_parent("../../top", "top")]
+#[case::link_out_of_the_current_directory("up/file", "real/file")]
+#[case::same_name_prefix("../sub2", "real/sub2")]
+fn test_realpath_from_symlinked_current_directory(
+    #[case] path: &str,
+    #[case] expected: &str,
+    #[values("-P", "-L")] mode: &str,
+) {
+    let scene = TestScenario::new(util_name!());
+    let at = &scene.fixtures;
+    at.mkdir_all("real/sub");
+    at.touch("real/sub2");
+    at.touch("real/file");
+    at.touch("top");
+    at.relative_symlink_dir("..", "real/sub/up");
+    at.relative_symlink_dir("real/sub", "link");
+
+    scene
+        .ucmd()
+        .current_dir(at.plus("link"))
+        .args(&[mode, path])
+        .succeeds()
+        .stdout_only(format!("{}/{expected}\n", at.root_dir_resolved()));
+}
+
 #[uutests::wasi_ignore(AbsoluteSymlinkTargetsUnfollowable)]
 #[rstest]
 #[case::strip_then_logical(&["-s", "-L"], "foo\n")]

@@ -402,19 +402,29 @@ pub fn canonicalize<P: AsRef<Path>>(
             let path_str = original.to_string_lossy();
             path_str.ends_with(MAIN_SEPARATOR) || path_str.ends_with('/')
         };
+    // The current directory, which has no symlinks left to resolve.
+    let mut resolved_prefix = PathBuf::new();
     let original = if original.is_absolute() {
         original.to_path_buf()
     } else {
-        let current_dir = env::current_dir()?;
-        dunce::canonicalize(current_dir)?.join(original)
+        resolved_prefix = env::current_dir()?;
+        // `getcwd` already returns a path without symlinks on Unix.
+        if !cfg!(unix) {
+            resolved_prefix = dunce::canonicalize(resolved_prefix)?;
+        }
+        resolved_prefix.join(original)
     };
     let path = if res_mode == ResolveMode::Logical {
         normalize_path(&original)
     } else {
         original
     };
-    let mut parts: VecDeque<OwningComponent> = path.components().map(Into::into).collect();
-    let mut result = PathBuf::new();
+    // In logical mode, `..` can lead out of the current directory.
+    let (mut result, unresolved) = match path.strip_prefix(&resolved_prefix) {
+        Ok(rest) => (resolved_prefix, rest),
+        Err(_) => (PathBuf::new(), path.as_path()),
+    };
+    let mut parts: VecDeque<OwningComponent> = unresolved.components().map(Into::into).collect();
     let mut followed_symlinks = 0;
     while let Some(part) = parts.pop_front() {
         match part {
