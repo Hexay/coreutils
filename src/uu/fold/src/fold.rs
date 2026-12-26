@@ -583,11 +583,25 @@ fn process_utf8_line<W: Write>(line: &str, ctx: &mut FoldContext<'_, W>) -> URes
 }
 
 fn process_utf8_chars<W: Write>(line: &str, ctx: &mut FoldContext<'_, W>) -> UResult<()> {
-    let line_bytes = line.as_bytes();
-    let mut iter = line.char_indices().peekable();
+    let mut rest = line;
 
-    while let Some((byte_idx, ch)) = iter.next() {
+    while !rest.is_empty() {
+        // The last character of the run may have combining characters after it.
+        let ascii_run = rest
+            .bytes()
+            .take_while(|b| matches!(b, b' '..=b'~'))
+            .count();
+        if ascii_run > 1 {
+            push_ascii_segment(&rest.as_bytes()[..ascii_run - 1], ctx)?;
+            rest = &rest[ascii_run - 1..];
+        }
+
+        let mut chars = rest.chars();
+        let Some(ch) = chars.next() else { break };
+        let mut after = chars.as_str();
+
         if ch == '\n' {
+            rest = after;
             *ctx.last_space = None;
             emit_output(ctx)?;
             continue;
@@ -599,25 +613,24 @@ fn process_utf8_chars<W: Write>(line: &str, ctx: &mut FoldContext<'_, W>) -> URe
         // semantics (see `fold_characters_reference` in the tests), so we do
         // not coalesce zero-width scalars there.
         if ctx.mode == WidthMode::Columns {
-            while let Some(&(_, next_ch)) = iter.peek() {
-                if UnicodeWidthChar::width(next_ch).unwrap_or(1) == 0 {
-                    iter.next();
-                } else {
-                    break;
-                }
+            while let Some(next) = chars.next()
+                && UnicodeWidthChar::width(next) == Some(0)
+            {
+                after = chars.as_str();
             }
         }
 
-        let next_idx = iter.peek().map_or(line_bytes.len(), |(idx, _)| *idx);
+        let bytes = &rest.as_bytes()[..rest.len() - after.len()];
+        rest = after;
 
         if ch == '\r' {
-            push_bytes(ctx, &line_bytes[byte_idx..next_idx])?;
+            push_bytes(ctx, bytes)?;
             *ctx.col_count = 0;
             continue;
         }
 
         if ch == '\x08' {
-            push_bytes(ctx, &line_bytes[byte_idx..next_idx])?;
+            push_bytes(ctx, bytes)?;
             *ctx.col_count = ctx.col_count.saturating_sub(1);
             continue;
         }
@@ -633,7 +646,7 @@ fn process_utf8_chars<W: Write>(line: &str, ctx: &mut FoldContext<'_, W>) -> URe
             } else {
                 *ctx.last_space = None;
             }
-            push_bytes(ctx, &line_bytes[byte_idx..next_idx])?;
+            push_bytes(ctx, bytes)?;
             continue;
         }
 
@@ -654,7 +667,7 @@ fn process_utf8_chars<W: Write>(line: &str, ctx: &mut FoldContext<'_, W>) -> URe
             *ctx.last_space = Some(ctx.output.len());
         }
 
-        push_bytes(ctx, &line_bytes[byte_idx..next_idx])?;
+        push_bytes(ctx, bytes)?;
         *ctx.col_count = ctx.col_count.saturating_add(added);
     }
 
