@@ -714,6 +714,9 @@ fn extract_strings_from_input(
         }
     };
 
+    // `-N` must not read past its limit, so limit the reads below the buffer.
+    let mut input = BufReader::new(mf.take(read_bytes.unwrap_or(u64::MAX)));
+
     let mut current_string = Vec::new();
     let mut string_start_offset = skip_bytes;
     let mut current_offset = skip_bytes;
@@ -731,8 +734,7 @@ fn extract_strings_from_input(
             break;
         }
 
-        // Read one byte at a time
-        match mf.read(&mut buf) {
+        match input.read(&mut buf) {
             Ok(0) => break, // EOF
             Ok(_) => {
                 bytes_read += 1;
@@ -763,7 +765,7 @@ fn extract_strings_from_input(
             Err(e) => {
                 // Note: GNU od does not output unterminated strings at EOF
                 // Strings must be null-terminated to be output
-                if mf.has_error() {
+                if input.get_ref().get_ref().has_error() {
                     show_error!("{e}");
                     return Err(1.into());
                 }
@@ -775,7 +777,7 @@ fn extract_strings_from_input(
     // GNU od doesn't output an offset when strings mode finds no valid strings
     // This includes cases with only unterminated or too-short strings
 
-    if mf.has_error() {
+    if input.get_ref().get_ref().has_error() {
         Err(1.into())
     } else {
         Ok(())

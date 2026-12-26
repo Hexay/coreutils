@@ -2022,3 +2022,31 @@ fn test_skip_near_max_offset_reports_overflow() {
         .no_stdout()
         .stderr_is("od: offset overflow\n");
 }
+
+#[test]
+fn test_strings_across_read_buffers() {
+    // Each string crosses a multiple of 8 KiB, the usual buffer size.
+    let mut input = vec![0; 40_000];
+    let mut expected = String::new();
+    for boundary in [8192, 16384, 32768] {
+        input[boundary - 3..boundary + 3].copy_from_slice(b"abcdef");
+        expected += &format!("{:07} abcdef\n", boundary - 3);
+    }
+    new_ucmd!()
+        .args(&["-S4", "-Ad"])
+        .pipe_in(input)
+        .succeeds()
+        .stdout_only(expected);
+}
+
+#[test]
+#[cfg(all(unix, not(wasi_runner)))]
+fn test_strings_leave_input_after_read_bytes_unread() {
+    let ts = TestScenario::new(util_name!());
+    ts.fixtures.write("f", "abc\0rest");
+    ts.cmd("sh")
+        .args(&["-c", r#"{ "$0" od -An -S3 -N4; cat; } < f"#])
+        .arg(&ts.bin_path)
+        .succeeds()
+        .stdout_only("abc\nrest");
+}
