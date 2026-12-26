@@ -482,9 +482,12 @@ fn handle_two_paths(source: &Path, target: &Path, opts: &Options) -> UResult<()>
 
     assert_not_same_file(source, target, target_is_dir, opts)?;
 
+    // A backup moves the target away, so its type doesn't matter then.
+    let backs_up = opts.backup != BackupMode::None;
+
     if target_is_dir {
         if opts.no_target_dir {
-            if source.is_dir() {
+            if source.is_dir() || backs_up {
                 rename(source, target, opts, None, None, None).map_err(|e| {
                     if is_declined_prompt(&e) {
                         e.into()
@@ -502,7 +505,7 @@ fn handle_two_paths(source: &Path, target: &Path, opts: &Options) -> UResult<()>
         } else {
             move_files_into_dir(&[source.to_path_buf()], target, opts)
         }
-    } else if source_is_dir && target.symlink_metadata().is_ok() {
+    } else if source_is_dir && !backs_up && target.symlink_metadata().is_ok() {
         match opts.overwrite {
             OverwriteMode::NoClobber => return Ok(()),
             OverwriteMode::Interactive => prompt_overwrite(target, None)?,

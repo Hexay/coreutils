@@ -1145,6 +1145,36 @@ fn test_mv_backup_control(#[case] args: &[&str], #[case] backup_suffix: Option<&
 }
 
 #[test]
+fn test_mv_backup_directory_over_file() {
+    let (at, mut ucmd) = at_and_ucmd!();
+    at.mkdir("dir");
+    at.touch("dir/inside");
+    at.write("file", "old");
+
+    ucmd.args(&["-b", "dir", "file"]).succeeds().no_output();
+
+    assert!(!at.dir_exists("dir"));
+    assert!(at.file_exists("file/inside"));
+    assert_eq!(at.read("file~"), "old");
+}
+
+#[test]
+fn test_mv_backup_file_over_directory() {
+    let (at, mut ucmd) = at_and_ucmd!();
+    at.mkdir("dir");
+    at.touch("dir/inside");
+    at.write("file", "new");
+
+    ucmd.args(&["-T", "--backup=numbered", "file", "dir"])
+        .succeeds()
+        .no_output();
+
+    assert!(!at.file_exists("file"));
+    assert_eq!(at.read("dir"), "new");
+    assert!(at.file_exists("dir.~1~/inside"));
+}
+
+#[test]
 fn test_mv_simple_backup_for_directory() {
     let (at, mut ucmd) = at_and_ucmd!();
     let dir_a = "test_mv_simple_backup_dir_a";
