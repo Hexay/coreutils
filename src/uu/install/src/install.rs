@@ -28,6 +28,7 @@ use uucore::display::Quotable;
 use uucore::entries::{grp2gid, usr2uid};
 use uucore::error::{FromIo, UError, UResult, UUsageError, strip_errno};
 use uucore::fs::{are_files_identical, dir_strip_dot_for_creation};
+use uucore::mode::parse_chmod;
 use uucore::perms::{Verbosity, VerbosityLevel, wrap_chown};
 #[cfg(not(target_os = "redox"))]
 use uucore::safe_traversal::{DirFd, FileInfo, SymlinkBehavior, create_dir_all_safe};
@@ -46,6 +47,8 @@ const DEFAULT_STRIP_PROGRAM: &str = "strip";
 pub struct Behavior {
     main_function: MainFunction,
     specified_mode: Option<u32>,
+    /// The mode as it was given, for `-d` on a directory that exists.
+    mode_string: Option<String>,
     backup_mode: BackupMode,
     suffix: String,
     owner_id: Option<u32>,
@@ -486,6 +489,7 @@ fn behavior(matches: &ArgMatches, diag_args: Option<&[OsString]>) -> UResult<Beh
     Ok(Behavior {
         main_function,
         specified_mode,
+        mode_string: matches.get_one::<String>(OPT_MODE).cloned(),
         backup_mode,
         suffix: backup_control::determine_backup_suffix(matches),
         owner_id,
@@ -531,6 +535,8 @@ fn directory(paths: &[OsString], b: &Behavior) -> UResult<()> {
                 continue;
             }
         };
+        // A symbolic mode changes the mode that an existing directory has.
+        let current_mode = path.metadata().ok().map(|metadata| metadata.mode());
         // if the path already exist, check if it's a file
         if path.exists() {
             if !path.is_dir() {
@@ -586,7 +592,11 @@ fn directory(paths: &[OsString], b: &Behavior) -> UResult<()> {
             continue;
         }
 
-        if mode::chmod(path, b.mode()).is_err() {
+        let new_mode = current_mode
+            .zip(b.mode_string.as_deref())
+            .and_then(|(current, mode)| parse_chmod(current & 0o7777, mode, true, 0).ok())
+            .unwrap_or_else(|| b.mode());
+        if mode::chmod(path, new_mode).is_err() {
             // Error messages are printed by the mode::chmod function!
             uucore::error::set_exit_code(1);
         }

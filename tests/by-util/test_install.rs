@@ -343,6 +343,24 @@ fn test_install_mode_failing() {
 }
 
 #[test]
+fn test_install_symbolic_mode_existing_directory() {
+    let (at, mut ucmd) = at_and_ucmd!();
+    let directories = ["755", "2750", "new"];
+    for (directory, mode) in [("755", 0o755), ("2750", 0o2750)] {
+        at.mkdir(directory);
+        at.set_mode(directory, mode);
+    }
+
+    ucmd.args(&["-d", "-m", "g+w,o-x"])
+        .args(&directories)
+        .succeeds()
+        .no_output();
+
+    let modes = directories.map(|directory| at.metadata(directory).permissions().mode() & 0o7777);
+    assert_eq!(modes, [0o774, 0o2770, 0o020]);
+}
+
+#[test]
 fn test_install_mode_directories() {
     let (at, mut ucmd) = at_and_ucmd!();
     let component = "component";
