@@ -763,6 +763,35 @@ mod linux_only {
         check_failed_outputs_do_not_spill(Some(10));
     }
 
+    /// No new pipe is needed after a failed output: it could not be made if the
+    /// user is at the limit of `fs.pipe-user-pages-soft`.
+    #[test]
+    fn test_tee_failed_output_needs_no_new_pipe() {
+        let ts = uutests::util::TestScenario::new(uutests::util_name!());
+        let at = &ts.fixtures;
+        let content = "x".repeat(3 << 20);
+        at.write("in", &content);
+        if !std::process::Command::new("strace")
+            .args(["-o", "/dev/null", "true"])
+            .status()
+            .is_ok_and(|status| status.success())
+        {
+            println!("test skipped: strace is unavailable");
+            return;
+        }
+
+        ts.cmd("strace")
+            .args(&["-qq", "-o", "/dev/null", "-e", "trace=pipe2"])
+            .args(&["-e", "inject=pipe2:error=EMFILE:when=3+"])
+            .arg(&ts.bin_path)
+            .args(&["tee", "/dev/full", "out"])
+            .set_stdin(std::fs::File::open(at.plus("in")).unwrap())
+            .fails_with_code(1)
+            .stderr_is("tee: /dev/full: No space left on device\n");
+
+        assert!(at.read("out") == content, "out differs from the input");
+    }
+
     #[test]
     fn test_permission_denied_clean() {
         new_ucmd!()

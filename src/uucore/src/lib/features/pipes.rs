@@ -63,7 +63,7 @@ pub fn splice(source: &impl AsFd, target: &impl AsFd, len: usize) -> rustix::io:
 
 /// splice `len` bytes from `pipe` into `dest`.
 ///
-/// On error, `pipe` may still hold bytes that were not written: don't reuse it.
+/// `pipe` is empty afterwards, even on error, so it can be reused.
 #[inline]
 pub fn drain_pipe(pipe: &PipeReader, dest: &impl AsFd, len: usize) -> PipeRes {
     debug_assert!(len <= MAX_ROOTLESS_PIPE_SIZE, "unexpected RAM usage");
@@ -80,7 +80,13 @@ pub fn drain_pipe(pipe: &PipeReader, dest: &impl AsFd, len: usize) -> PipeRes {
     };
     // GNU cat catches all strace injections for 2nd+ splice
     while remaining > 0 {
-        remaining -= splice(pipe, dest, remaining)?;
+        match splice(pipe, dest, remaining) {
+            Ok(s) => remaining -= s,
+            Err(e) => {
+                std::io::copy(&mut pipe.take(remaining as u64), &mut std::io::sink())?;
+                return Err(e.into());
+            }
+        }
     }
     Ok(Ok(()))
 }
