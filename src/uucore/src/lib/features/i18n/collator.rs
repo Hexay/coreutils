@@ -33,7 +33,10 @@ pub fn init_collator(opts: CollatorOptions) {
 
 /// Check if locale collation should be used.
 pub fn should_use_locale_collation() -> bool {
-    get_collating_locale().0 != DEFAULT_LOCALE
+    // Cached because `locale_cmp` asks for every comparison.
+    static USE_COLLATION: OnceLock<bool> = OnceLock::new();
+
+    *USE_COLLATION.get_or_init(|| get_collating_locale().0 != DEFAULT_LOCALE)
 }
 
 /// Initialize the collator for locale-aware string comparison if needed.
@@ -100,14 +103,13 @@ pub fn compute_sort_key_utf8(input: &[u8], buf: &mut Vec<u8>) {
 /// Collator ties are broken by reversed bytes, as `sort` does for whole lines,
 /// so `Equal` means identical bytes.
 pub fn locale_cmp(left: &[u8], right: &[u8]) -> Ordering {
-    // If the detected locale is 'C', just do byte-wise comparison
-    if get_collating_locale().0 == DEFAULT_LOCALE {
-        left.cmp(right)
-    } else {
+    if should_use_locale_collation() {
         // Fall back to byte comparison if collator is not available
         COLLATOR.get().map_or_else(
             || left.cmp(right),
             |c| c.compare_utf8(left, right).then_with(|| right.cmp(left)),
         )
+    } else {
+        left.cmp(right)
     }
 }
