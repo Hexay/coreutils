@@ -374,7 +374,8 @@ fn ensure_is_directory(path: &Path) -> IOResult<()> {
 ///   [`std::fs::canonicalize`], resolving symbolic links and returning
 ///   an error if the path does not exist.
 /// * [`MissingHandling::Missing`] makes this function ignore non-final
-///   components of the path that could not be resolved.
+///   components of the path that could not be resolved. A symbolic link that
+///   leads back to itself is kept as if it was missing.
 /// * [`MissingHandling::Existing`] makes this function return an error
 ///   if the final component of the path does not exist.
 ///
@@ -416,6 +417,8 @@ pub fn canonicalize<P: AsRef<Path>>(
     let mut parts: VecDeque<OwningComponent> = path.components().map(Into::into).collect();
     let mut result = PathBuf::new();
     let mut followed_symlinks = 0;
+    // Each followed symlink, with the path that was left to resolve after it.
+    let mut followed_states: Vec<(PathBuf, PathBuf)> = Vec::new();
     while let Some(part) = parts.pop_front() {
         match part {
             OwningComponent::Prefix(s) => {
@@ -439,6 +442,14 @@ pub fn canonicalize<P: AsRef<Path>>(
         }
         match resolve_symlink(&result) {
             Ok(Some(link_path)) => {
+                if miss_mode == MissingHandling::Missing {
+                    let rest = parts.iter().map(OwningComponent::as_os_str).collect();
+                    let state = (result.clone(), rest);
+                    if followed_states.contains(&state) {
+                        continue;
+                    }
+                    followed_states.push(state);
+                }
                 for link_part in link_path.components().rev() {
                     parts.push_front(link_part.into());
                 }

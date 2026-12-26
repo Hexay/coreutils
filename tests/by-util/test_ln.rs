@@ -1131,6 +1131,37 @@ fn test_relative_src_already_symlink() {
 }
 
 #[test]
+#[cfg(unix)]
+fn test_relative_src_growing_symlink_loop() {
+    let scene = TestScenario::new(util_name!());
+    let at = &scene.fixtures;
+    at.write("file", "data");
+    at.relative_symlink_file("cycle/x", "cycle");
+
+    for args in [&["-srf"][..], &["-srb"]] {
+        scene
+            .ucmd()
+            .args(args)
+            .args(&["cycle", "file"])
+            .fails_with_code(1)
+            .stderr_contains("Too many levels of symbolic links");
+        assert!(!at.is_symlink("file"));
+        assert_eq!(at.read("file"), "data");
+        assert!(!at.symlink_exists("file~"));
+    }
+}
+
+#[test]
+#[cfg(unix)]
+fn test_relative_src_symlink_to_itself() {
+    let (at, mut ucmd) = at_and_ucmd!();
+    at.relative_symlink_file("loop", "loop");
+    at.mkdir("dir");
+    ucmd.args(&["-sr", "loop", "dir/link"]).succeeds();
+    assert_eq!(at.resolve_link("dir/link"), "../loop");
+}
+
+#[test]
 fn test_relative_recursive() {
     let (at, mut ucmd) = at_and_ucmd!();
     at.mkdir("dir");

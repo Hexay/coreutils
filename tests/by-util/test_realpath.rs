@@ -213,6 +213,30 @@ fn test_realpath_loop() {
 }
 
 #[test]
+#[cfg(unix)]
+fn test_realpath_missing_keeps_symlink_to_itself() {
+    let scene = TestScenario::new(util_name!());
+    let at = &scene.fixtures;
+    at.relative_symlink_file("loop", "loop");
+    at.relative_symlink_file("second", "first");
+    at.relative_symlink_file("first", "second");
+
+    for (path, expected) in [
+        ("loop", "loop"),
+        ("loop/x", "loop/x"),
+        ("loop/../x", "x"),
+        ("first", "first"),
+        ("second/x", "second/x"),
+    ] {
+        scene
+            .ucmd()
+            .args(&["-m", path])
+            .succeeds()
+            .stdout_only(format!("{}/{expected}\n", at.root_dir_resolved()));
+    }
+}
+
+#[test]
 fn test_realpath_growing_loop() {
     // `foo -> foo/bar` never repeats the same remaining path, so it must be
     // stopped by the limit on followed symlinks rather than loop forever.
