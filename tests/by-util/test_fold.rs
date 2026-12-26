@@ -1027,6 +1027,23 @@ fn test_dash_operand_reads_stdin() {
         .stderr_contains("invalid number of columns: '-'");
 }
 
+#[rstest]
+#[case::columns(&["-s", "-w", "6"], "ab\u{3000}cdefg\n", "ab\u{3000}\ncdefg\n")]
+#[case::characters(&["-s", "-c", "-w", "5"], "ab\u{2003}cdefg\n", "ab\u{2003}\ncdefg\n")]
+#[case::last_of_two(&["-s", "-w", "6"], "a b\u{2009}cdefg\n", "a b\u{2009}\ncdefg\n")]
+#[case::no_break_space(&["-s", "-w", "6"], "ab\u{A0}cdefg\n", "ab\u{A0}cde\nfg\n")]
+fn test_fold_spaces_breaks_at_multibyte_blanks(
+    #[case] args: &[&str],
+    #[case] input: &str,
+    #[case] expected: &str,
+) {
+    new_ucmd!()
+        .args(args)
+        .pipe_in(input)
+        .succeeds()
+        .stdout_only(expected);
+}
+
 /// A tab or wide character must fold correctly after the 8 KiB streaming flush.
 #[rstest]
 #[case::ascii_tab(vec![b'a'; 8192], "-w8192", b"\tX\n")]

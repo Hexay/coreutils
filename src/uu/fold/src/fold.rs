@@ -582,6 +582,19 @@ fn process_utf8_line<W: Write>(line: &str, ctx: &mut FoldContext<'_, W>) -> URes
     process_utf8_chars(line, ctx)
 }
 
+/// Whether `c` is a blank other than ASCII space and tab. The no-break spaces
+/// (U+00A0, U+2007 and U+202F) are not.
+fn is_multibyte_blank(c: char) -> bool {
+    matches!(
+        c,
+        '\u{1680}'
+            | '\u{2000}'..='\u{2006}'
+            | '\u{2008}'..='\u{200A}'
+            | '\u{205F}'
+            | '\u{3000}'
+    )
+}
+
 fn process_utf8_chars<W: Write>(line: &str, ctx: &mut FoldContext<'_, W>) -> UResult<()> {
     let line_bytes = line.as_bytes();
     let mut iter = line.char_indices().peekable();
@@ -650,8 +663,9 @@ fn process_utf8_chars<W: Write>(line: &str, ctx: &mut FoldContext<'_, W>) -> URe
             emit_output(ctx)?;
         }
 
-        if ctx.spaces && ch.is_ascii_whitespace() {
-            *ctx.last_space = Some(ctx.output.len());
+        if ctx.spaces && (ch.is_ascii_whitespace() || is_multibyte_blank(ch)) {
+            // The line breaks after this index, so use the last byte.
+            *ctx.last_space = Some(ctx.output.len() + ch.len_utf8() - 1);
         }
 
         push_bytes(ctx, &line_bytes[byte_idx..next_idx])?;
