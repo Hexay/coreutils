@@ -539,26 +539,19 @@ fn assert_not_same_file(
     opts: &Options,
 ) -> UResult<()> {
     // we'll compare canonicalized_source and canonicalized_target for same file detection
-    let canonicalized_source = match canonicalize(
-        absolute(source)?,
-        MissingHandling::Normal,
-        ResolveMode::Logical,
-    ) {
-        Ok(source) if source.exists() => source,
-        _ => absolute(source)?, // file or symlink target doesn't exist but its absolute path is still used for comparison
-    };
+    let canonicalized_source =
+        match canonicalize(source, MissingHandling::Normal, ResolveMode::Logical) {
+            Ok(source) if source.exists() => source,
+            _ => absolute(source)?, // file or symlink target doesn't exist but its absolute path is still used for comparison
+        };
 
     // special case if the target exists, is a directory, and the `-T` flag wasn't used
     let target_is_dir = target_is_dir && !opts.no_target_dir;
     let canonicalized_target = if target_is_dir {
         // `mv source_file target_dir` => target_dir/source_file
         // canonicalize the path that exists (target directory) and join the source file name
-        canonicalize(
-            absolute(target)?,
-            MissingHandling::Normal,
-            ResolveMode::Logical,
-        )?
-        .join(source.file_name().unwrap_or_default())
+        canonicalize(target, MissingHandling::Normal, ResolveMode::Logical)?
+            .join(source.file_name().unwrap_or_default())
     } else {
         // `mv source target_dir/target` => target_dir/target
         // we canonicalize target_dir and join /target
