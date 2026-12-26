@@ -397,6 +397,7 @@ pub fn uu_app() -> Command {
             .long(options::HIDE)
             .action(ArgAction::Append)
             .value_name("PATTERN")
+            .allow_hyphen_values(true)
             .help(translate!("ls-help-hide-pattern")),
     )
     .arg(
@@ -405,6 +406,7 @@ pub fn uu_app() -> Command {
             .long(options::IGNORE)
             .action(ArgAction::Append)
             .value_name("PATTERN")
+            .allow_hyphen_values(true)
             .help(translate!("ls-help-ignore-pattern")),
     )
     .arg(

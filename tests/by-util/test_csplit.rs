@@ -2007,3 +2007,15 @@ fn test_match_offset_overflow() {
         .fails_with_code(1)
         .stderr_is("csplit: '/9$/-2147483649': line number out of range\n");
 }
+
+#[test]
+fn test_prefix_starting_with_hyphen() {
+    for option in ["-f", "--prefix"] {
+        let (at, mut ucmd) = at_and_ucmd!();
+        ucmd.args(&["-s", option, "-x", "numbers50.txt", "10"])
+            .succeeds()
+            .no_output();
+        assert_eq!(at.read("-x00"), generate(1, 10));
+        assert_eq!(at.read("-x01"), generate(10, 51));
+    }
+}

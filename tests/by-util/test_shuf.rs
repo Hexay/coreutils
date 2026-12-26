@@ -1315,3 +1315,12 @@ fn test_bidi_unexpected_argument() {
         .fails_with_code(1)
         .stderr_contains(format!("unexpected argument '{name}' found"));
 }
+
+#[test]
+fn test_output_file_starting_with_hyphen() {
+    for option in ["-o", "--output"] {
+        let (at, mut ucmd) = at_and_ucmd!();
+        ucmd.args(&["-i1-1", option, "-x"]).succeeds().no_output();
+        assert_eq!(at.read("-x"), "1\n");
+    }
+}

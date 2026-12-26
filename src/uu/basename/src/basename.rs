@@ -103,6 +103,7 @@ pub fn uu_app() -> Command {
                 .long(options::SUFFIX)
                 .value_name("SUFFIX")
                 .value_parser(ValueParser::os_string())
+                .allow_hyphen_values(true)
                 .help(translate!("basename-help-suffix"))
                 .overrides_with(options::SUFFIX),
         )

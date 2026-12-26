@@ -432,6 +432,7 @@ pub fn uu_app() -> Command {
         .arg(
             Arg::new(OPT_SUFFIX)
                 .long(OPT_SUFFIX)
+                .allow_hyphen_values(true)
                 .help(translate!("mktemp-help-suffix"))
                 .value_name("SUFFIX")
                 .value_parser(clap::value_parser!(OsString)),

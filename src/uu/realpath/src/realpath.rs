@@ -203,6 +203,7 @@ pub fn uu_app() -> Command {
                 .long(OPT_RELATIVE_TO)
                 .value_name("DIR")
                 .value_parser(NonEmptyOsStringParser)
+                .allow_hyphen_values(true)
                 .help(translate!("realpath-help-relative-to")),
         )
         .arg(
@@ -210,6 +211,7 @@ pub fn uu_app() -> Command {
                 .long(OPT_RELATIVE_BASE)
                 .value_name("DIR")
                 .value_parser(NonEmptyOsStringParser)
+                .allow_hyphen_values(true)
                 .help(translate!("realpath-help-relative-base")),
         )
         .arg(

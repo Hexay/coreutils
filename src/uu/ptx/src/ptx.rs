@@ -1070,6 +1070,7 @@ pub fn uu_app() -> Command {
             Arg::new(options::FLAG_TRUNCATION)
                 .short('F')
                 .long(options::FLAG_TRUNCATION)
+                .allow_hyphen_values(true)
                 .help(translate!("ptx-help-flag-truncation"))
                 .value_name("STRING"),
         )
@@ -1077,6 +1078,7 @@ pub fn uu_app() -> Command {
             Arg::new(options::MACRO_NAME)
                 .short('M')
                 .long(options::MACRO_NAME)
+                .allow_hyphen_values(true)
                 .help(translate!("ptx-help-macro-name"))
                 .value_name("STRING"),
         )
@@ -1112,6 +1114,7 @@ pub fn uu_app() -> Command {
             Arg::new(options::SENTENCE_REGEXP)
                 .short('S')
                 .long(options::SENTENCE_REGEXP)
+                .allow_hyphen_values(true)
                 .help(translate!("ptx-help-sentence-regexp"))
                 .value_name("REGEXP"),
         )
@@ -1119,6 +1122,7 @@ pub fn uu_app() -> Command {
             Arg::new(options::WORD_REGEXP)
                 .short('W')
                 .long(options::WORD_REGEXP)
+                .allow_hyphen_values(true)
                 .help(translate!("ptx-help-word-regexp"))
                 .value_name("REGEXP"),
         )

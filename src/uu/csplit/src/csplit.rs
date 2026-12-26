@@ -701,6 +701,7 @@ pub fn uu_app() -> Command {
                 .short('f')
                 .long(options::PREFIX)
                 .value_name("PREFIX")
+                .allow_hyphen_values(true)
                 .help(translate!("csplit-help-prefix")),
         )
         .arg(

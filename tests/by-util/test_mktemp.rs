@@ -1403,3 +1403,15 @@ fn test_write_error_removes_the_temporary_directory() {
         .collect();
     assert!(leftovers.is_empty(), "left behind: {leftovers:?}");
 }
+
+#[test]
+fn test_suffix_starting_with_hyphen() {
+    let (at, mut ucmd) = at_and_ucmd!();
+    let name = ucmd
+        .args(&["--suffix", "-x.txt", "aXXX"])
+        .succeeds()
+        .stdout_move_str();
+    let name = name.trim_end();
+    assert!(name.ends_with("-x.txt"), "{name}");
+    assert!(at.file_exists(name));
+}

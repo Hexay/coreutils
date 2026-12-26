@@ -9030,3 +9030,13 @@ fn test_ls_output_format_text(#[case] args: &[&str], #[case] plain: &str) {
     let expected = scene.ucmd().arg(plain).succeeds().stdout_move_str();
     scene.ucmd().args(args).succeeds().stdout_only(expected);
 }
+
+#[test]
+fn test_ls_hide_and_ignore_pattern_starting_with_hyphen() {
+    for option in ["--hide", "-I", "--ignore"] {
+        let (at, mut ucmd) = at_and_ucmd!();
+        at.touch("-skip");
+        at.touch("keep");
+        ucmd.args(&[option, "-s*"]).succeeds().stdout_only("keep\n");
+    }
+}

@@ -2693,6 +2693,7 @@ pub fn uu_app() -> Command {
         Arg::new(options::TMP_DIR)
             .short('T')
             .long(options::TMP_DIR)
+            .allow_hyphen_values(true)
             .help(translate!("sort-help-tmp-dir"))
             .value_name("DIR")
             .value_hint(clap::ValueHint::DirPath),

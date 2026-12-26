@@ -756,3 +756,18 @@ fn test_realpath_canonicalize_vs_existing() {
         }
     }
 }
+
+#[test]
+fn test_relative_dir_starting_with_hyphen() {
+    for (option, file, expected) in [
+        ("--relative-to", "f", "../f\n"),
+        ("--relative-base", "./-d/sub", "sub\n"),
+    ] {
+        let (at, mut ucmd) = at_and_ucmd!();
+        at.mkdir_all("-d/sub");
+        at.touch("f");
+        ucmd.args(&[option, "-d", file])
+            .succeeds()
+            .stdout_only(expected);
+    }
+}

@@ -734,3 +734,18 @@ fn test_ignore_case_applies_to_sentence_regexp() {
     assert_eq!(sentences(&["-f"]), 2);
     assert_eq!(sentences(&[]), 1);
 }
+
+#[test]
+fn test_option_values_starting_with_hyphen() {
+    for option in ["-F", "-M", "-S", "-W"] {
+        let run = |args: &[&str]| {
+            new_ucmd!()
+                .args(&["-G", "-w10"])
+                .args(args)
+                .pipe_in("a-x bcd-x efghij klmnop\n")
+                .succeeds()
+                .stdout_move_str()
+        };
+        assert_eq!(run(&[option, "-x"]), run(&[&format!("{option}-x")]));
+    }
+}

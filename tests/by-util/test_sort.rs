@@ -4773,3 +4773,15 @@ fn test_debug_incompatible_with_check() {
             .stderr_only(format!("sort: options '-{opt} --debug' are incompatible\n"));
     }
 }
+
+#[test]
+fn test_temporary_directory_starting_with_hyphen() {
+    for option in ["-T", "--temporary-directory"] {
+        let (at, mut ucmd) = at_and_ucmd!();
+        at.mkdir("-tmp");
+        ucmd.args(&[option, "-tmp"])
+            .pipe_in("b\na\n")
+            .succeeds()
+            .stdout_only("a\nb\n");
+    }
+}

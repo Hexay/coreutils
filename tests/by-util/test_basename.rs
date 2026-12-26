@@ -311,3 +311,13 @@ fn test_emoji_handling() {
         .succeeds()
         .stdout_only("file🎯\n");
 }
+
+#[test]
+fn test_suffix_starting_with_hyphen() {
+    for option in ["-s", "--suffix"] {
+        new_ucmd!()
+            .args(&[option, "-dev.txt", "a/notes-dev.txt", "b-dev.txt"])
+            .succeeds()
+            .stdout_only("notes\nb\n");
+    }
+}
