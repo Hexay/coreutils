@@ -82,11 +82,13 @@ pub fn uu_app() -> Command {
             Arg::new(options::IGNORE_PIPE_ERRORS)
                 .short('p')
                 .help(translate!("tee-help-ignore-pipe-errors"))
+                .overrides_with_all([options::IGNORE_PIPE_ERRORS, options::OUTPUT_ERROR])
                 .action(ArgAction::SetTrue),
         )
         .arg(
             Arg::new(options::OUTPUT_ERROR)
                 .long(options::OUTPUT_ERROR)
+                .overrides_with_all([options::IGNORE_PIPE_ERRORS, options::OUTPUT_ERROR])
                 .require_equals(true)
                 .num_args(0..=1)
                 .default_missing_value("warn-nopipe")

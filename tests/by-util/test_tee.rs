@@ -843,3 +843,25 @@ fn test_write_failure_reports_error_and_nonzero_exit() {
 
     assert!(!result.stderr_str().is_empty());
 }
+
+#[test]
+fn test_last_output_error_mode_wins() {
+    for (args, written) in [
+        (["--output-error=exit", "-p"], true),
+        (["-p", "--output-error=exit"], false),
+        (["--output-error=exit", "--output-error=warn"], true),
+        (["-p", "-p"], true),
+    ] {
+        let (at, mut ucmd) = at_and_ucmd!();
+        at.mkdir("dir");
+
+        ucmd.args(&args)
+            .args(&["dir", "file"])
+            .ignore_stdin_write_error()
+            .pipe_in("data")
+            .fails_with_code(1)
+            .stdout_is(if written { "data" } else { "" });
+
+        assert_eq!(at.file_exists("file"), written, "{args:?}");
+    }
+}
