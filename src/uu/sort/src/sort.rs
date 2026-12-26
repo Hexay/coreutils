@@ -49,7 +49,7 @@ use uucore::error::strip_errno;
 use uucore::error::{UError, UResult, USimpleError, UUsageError};
 use uucore::extendedbigdecimal::ExtendedBigDecimal;
 #[cfg(feature = "i18n-collator")]
-use uucore::i18n::collator::{compute_sort_key_utf8, locale_cmp};
+use uucore::i18n::collator::locale_cmp;
 use uucore::i18n::datetime::get_locale_months;
 use uucore::line_ending::LineEnding;
 use uucore::numeric_str_cmp::{
@@ -339,6 +339,7 @@ struct Precomputed {
     num_infos_per_line: usize,
     floats_per_line: usize,
     selections_per_line: usize,
+    collation_keys_per_line: usize,
     fast_lexicographic: bool,
     fast_locale_collation: bool,
     fast_ascii_insensitive: bool,
@@ -412,6 +413,23 @@ impl GlobalSettings {
             !disable_fast_lexicographic && self.can_use_fast_lexicographic();
         self.precomputed.fast_locale_collation =
             disable_fast_lexicographic && self.can_use_fast_lexicographic();
+        #[cfg(feature = "i18n-collator")]
+        {
+            // Merging and checking compare each line only a few times, so there it is
+            // cheaper to collate during the comparison.
+            self.precomputed.collation_keys_per_line = if disable_fast_lexicographic
+                && !self.precomputed.fast_locale_collation
+                && !self.merge
+                && !self.check
+            {
+                self.selectors
+                    .iter()
+                    .filter(|s| s.settings.is_collated())
+                    .count()
+            } else {
+                0
+            };
+        }
         self.precomputed.fast_ascii_insensitive = self.can_use_fast_ascii_insensitive();
         self.precomputed.whole_line_numeric = self.can_use_whole_line_numeric();
     }
@@ -518,6 +536,17 @@ struct KeySettings {
     dictionary_order: bool,
     ignore_non_printing: bool,
     reverse: bool,
+}
+
+impl KeySettings {
+    /// Whether the key is compared with the collation order of the locale.
+    #[cfg(feature = "i18n-collator")]
+    fn is_collated(&self) -> bool {
+        self.mode == SortMode::Default
+            && !self.ignore_case
+            && !self.dictionary_order
+            && !self.ignore_non_printing
+    }
 }
 
 impl From<&GlobalSettings> for KeySettings {
@@ -709,10 +738,7 @@ impl<'a> Line<'a> {
     ) -> Self {
         #[cfg(feature = "i18n-collator")]
         if settings.precomputed.fast_locale_collation {
-            compute_sort_key_utf8(line, &mut line_data.collation_key_buffer);
-            line_data
-                .collation_key_ends
-                .push(line_data.collation_key_buffer.len());
+            line_data.push_collation_key(line);
             return Self { line, index };
         }
 
@@ -720,7 +746,8 @@ impl<'a> Line<'a> {
             || settings.precomputed.selections_per_line > 0
             || settings.precomputed.num_infos_per_line > 0
             || settings.precomputed.floats_per_line > 0
-            || settings.precomputed.whole_line_numeric;
+            || settings.precomputed.whole_line_numeric
+            || settings.precomputed.collation_keys_per_line > 0;
         if !needs_line_data {
             return Self { line, index };
         }
@@ -757,6 +784,12 @@ impl<'a> Line<'a> {
                 Selection::Str(str) => {
                     if selector.needs_selection {
                         line_data.selections.push(str);
+                    }
+                    #[cfg(feature = "i18n-collator")]
+                    if settings.precomputed.collation_keys_per_line > 0
+                        && selector.settings.is_collated()
+                    {
+                        line_data.push_collation_key(str);
                     }
                 }
             }
@@ -2865,6 +2898,8 @@ fn compare_by<'a>(
     let mut selection_index = 0;
     let mut num_info_index = 0;
     let mut parsed_float_index = 0;
+    #[cfg(feature = "i18n-collator")]
+    let mut collation_key_index = 0;
 
     if let (Some(Some(a_f64)), Some(Some(b_f64))) = (
         a_line_data.line_num_floats.get(a.index),
@@ -2961,10 +2996,7 @@ fn compare_by<'a>(
                 // Use locale-aware comparison if feature is enabled and no custom flags are set
                 #[cfg(feature = "i18n-collator")]
                 {
-                    if settings.ignore_case
-                        || settings.dictionary_order
-                        || settings.ignore_non_printing
-                    {
+                    if !settings.is_collated() {
                         custom_str_cmp(
                             a_str,
                             b_str,
@@ -2972,8 +3004,17 @@ fn compare_by<'a>(
                             settings.dictionary_order,
                             settings.ignore_case,
                         )
-                    } else {
+                    } else if a_line_data.collation_key_ends.is_empty() {
                         locale_cmp(a_str, b_str)
+                    } else {
+                        let keys_per_line = global_settings.precomputed.collation_keys_per_line;
+                        let a_key = a_line_data
+                            .collation_key(a.index * keys_per_line + collation_key_index);
+                        let b_key = b_line_data
+                            .collation_key(b.index * keys_per_line + collation_key_index);
+                        collation_key_index += 1;
+                        // Break ties by reversed bytes, like `locale_cmp`.
+                        a_key.cmp(b_key).then_with(|| b_str.cmp(a_str))
                     }
                 }
                 #[cfg(not(feature = "i18n-collator"))]

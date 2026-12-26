@@ -4140,6 +4140,23 @@ fn test_locale_interleaved_en_us_utf8() {
 }
 
 #[test]
+#[cfg(feature = "sort")]
+fn test_locale_collation_with_several_keys() {
+    let input = "b B 1\nb a 1\na é 2\na z 1\na E 2\nA e 1\na e 2\n";
+    let expected = "a z 1\na e 2\na E 2\na é 2\nA e 1\nb a 1\nb B 1\n";
+    // A small buffer sorts in several chunks and merges them.
+    for args in [&[][..], &["-S", "1b"]] {
+        new_ucmd!()
+            .env("LC_ALL", "en_US.UTF-8")
+            .args(&["-k1,1", "-k3,3n", "-k2,2"])
+            .args(args)
+            .pipe_in(input)
+            .succeeds()
+            .stdout_only(expected);
+    }
+}
+
+#[test]
 fn test_locale_c_byte_order() {
     // Test case for issue: C locale should use ASCII byte order
     // In C locale: A < B < a < b (uppercase before lowercase)

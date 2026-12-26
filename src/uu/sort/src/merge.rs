@@ -214,12 +214,14 @@ fn merge_without_limit<M: MergeInput + 'static, F: Iterator<Item = UResult<M>>>(
 
     let reader_join_handle = thread::spawn({
         // The merge comparator (`merge_compare`) compares whole-line locale keys lazily
-        // with the ICU collator, so the reader does not need to precompute per-line sort
+        // with the ICU collator, and `compare_by` does so for `-k` keys without a
+        // precomputed sort key, so the reader does not need to precompute per-line sort
         // keys. Disabling `fast_locale_collation` here turns `Line::create` into a no-op
         // for that (whole-line, default) mode and avoids the dominant cost of merging
         // already-sorted input. Other modes are unaffected (the flag is already false).
         let mut settings = settings.clone();
         settings.precomputed.fast_locale_collation = false;
+        settings.precomputed.collation_keys_per_line = 0;
         move || {
             reader(
                 &request_receiver,

@@ -19,6 +19,8 @@ use std::{
 use memchr::memchr_iter;
 use self_cell::self_cell;
 use uucore::error::UResult;
+#[cfg(feature = "i18n-collator")]
+use uucore::i18n::collator::compute_sort_key_utf8;
 use uucore::numeric_str_cmp::NumInfo;
 
 use crate::{GeneralBigDecimalParseResult, GlobalSettings, Line, SortError};
@@ -53,14 +55,23 @@ pub struct LineData<'a> {
     pub num_infos: Vec<NumInfo>,
     pub parsed_floats: Vec<GeneralBigDecimalParseResult>,
     pub line_num_floats: Vec<Option<f64>>,
-    /// Arena buffer holding all collation sort keys concatenated.
+    /// Arena buffer holding all collation sort keys concatenated: one per line, or
+    /// one per line and collated key. Empty if lines are collated when compared.
     pub collation_key_buffer: Vec<u8>,
-    /// End offsets into `collation_key_buffer` for each line's sort key.
+    /// End offsets into `collation_key_buffer` for each sort key.
     pub collation_key_ends: Vec<usize>,
 }
 
 impl LineData<'_> {
-    /// Get the collation sort key for a line at the given index.
+    /// Append the collation sort key of `text`.
+    #[cfg(feature = "i18n-collator")]
+    pub fn push_collation_key(&mut self, text: &[u8]) {
+        compute_sort_key_utf8(text, &mut self.collation_key_buffer);
+        self.collation_key_ends
+            .push(self.collation_key_buffer.len());
+    }
+
+    /// Get the collation sort key at the given index.
     pub fn collation_key(&self, index: usize) -> &[u8] {
         let start = if index == 0 {
             0
