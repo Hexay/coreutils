@@ -1414,3 +1414,21 @@ fn test_touch_set_time_on_unreadable_unwritable_file() {
     assert_eq!(atime, expected);
     assert_eq!(mtime, expected);
 }
+
+#[test]
+#[cfg(unix)]
+fn test_touch_continues_after_an_error() {
+    let (at, mut ucmd) = at_and_ucmd!();
+    at.touch("file");
+
+    ucmd.args(&["file/", "missing/", "missing/file", "new"])
+        .fails_with_code(1)
+        .no_stdout()
+        .stderr_is(
+            "touch: setting times of 'file/': Not a directory\n\
+             touch: cannot touch 'missing/': No such file or directory\n\
+             touch: cannot touch 'missing/file': No such file or directory\n",
+        );
+
+    assert!(at.file_exists("new"));
+}

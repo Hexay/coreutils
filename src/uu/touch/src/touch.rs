@@ -73,8 +73,8 @@ pub struct Options {
     /// Whether to change access time only, modification time only, or both
     pub change_times: ChangeTimes,
 
-    /// When true, error when file doesn't exist and either `--no-dereference`
-    /// was passed or the file couldn't be created
+    /// When true, return the error of the first file that can't be touched.
+    /// When false, print it and go on with the next file
     pub strict: bool,
 }
 
@@ -381,13 +381,8 @@ pub fn uu_app() -> Command {
 /// - One of the directory components of the file path doesn't exist.
 /// - Dangling symlink is given and -r/--reference is used.
 ///
-/// It will return an `Err` on the first error. However, for any of the files,
-/// if all of the following are true, it will print the error and continue touching
-/// the rest of the files.
-/// - `opts.strict` is `false`
-/// - The file doesn't already exist
-/// - `-c`/`--no-create` was passed (`opts.no_create`)
-/// - Either `-h`/`--no-dereference` was passed (`opts.no_deref`) or the file couldn't be created
+/// It will return an `Err` on the first error. However, if `opts.strict` is
+/// `false`, it will print the error of a file and continue touching the rest.
 pub fn touch(files: &[InputFile], opts: &Options) -> Result<(), TouchError> {
     let (atime, mtime) = match &opts.source {
         Source::Reference(reference) => {
@@ -453,13 +448,17 @@ pub fn touch(files: &[InputFile], opts: &Options) -> Result<(), TouchError> {
             InputFile::Stdout => (Cow::Owned(pathbuf_from_stdout()?), true),
             InputFile::Path(path) => (Cow::Borrowed(path), false),
         };
-        touch_file(&path, is_stdout, opts, atime, mtime).map_err(|e| {
-            TouchError::TouchFileError {
+        if let Err(error) = touch_file(&path, is_stdout, opts, atime, mtime) {
+            if !opts.strict {
+                show!(error);
+                continue;
+            }
+            return Err(TouchError::TouchFileError {
                 path: path.into_owned(),
                 index: ind,
-                error: e,
-            }
-        })?;
+                error,
+            });
+        }
     }
 
     Ok(())
@@ -529,15 +528,10 @@ fn touch_file(
         }
 
         if opts.no_deref {
-            let e = USimpleError::new(
+            return Err(USimpleError::new(
                 1,
                 translate!("touch-error-setting-times-no-such-file", "filename" => filename.quote()),
-            );
-            if opts.strict {
-                return Err(e);
-            }
-            show!(e);
-            return Ok(());
+            ));
         }
 
         if let Err(e) = create_without_truncate(path) {
@@ -553,14 +547,9 @@ fn touch_file(
                     || translate!("touch-error-cannot-touch", "filename" => filename.quote()),
                 ));
             }
-            let e = e.map_err_context(
+            return Err(e.map_err_context(
                 || translate!("touch-error-cannot-touch", "filename" => path.quote()),
-            );
-            if opts.strict {
-                return Err(e);
-            }
-            show!(e);
-            return Ok(());
+            ));
         }
 
         // Minor optimization: if no reference time, timestamp, or date was specified, we're done.
