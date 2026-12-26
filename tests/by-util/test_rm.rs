@@ -526,6 +526,25 @@ fn test_force_then_interactive_no_operand() {
 }
 
 #[test]
+#[cfg(unix)]
+fn test_verbose_keeps_path_as_given() {
+    let (at, mut ucmd) = at_and_ucmd!();
+    at.mkdir_all("other/dir");
+    at.symlink_dir("other/dir", "link");
+    // `link/../a` is `other/a`, not `a`.
+    at.touch("a");
+    at.touch("other/a");
+    at.touch("b");
+
+    ucmd.args(&["-v", "link/../a", "./b"])
+        .succeeds()
+        .stdout_only("removed 'link/../a'\nremoved './b'\n");
+
+    assert!(at.file_exists("a"));
+    assert!(!at.file_exists("other/a"));
+}
+
+#[test]
 fn test_verbose_slash() {
     let (at, mut ucmd) = at_and_ucmd!();
     let dir = "test_rm_verbose_slash_directory";
@@ -545,7 +564,7 @@ fn test_verbose_slash() {
         .arg(format!("{dir}///"))
         .succeeds()
         .stdout_only(format!(
-            "removed '{file_a_normalized}'\nremoved directory '{dir}'\n"
+            "removed '{file_a_normalized}'\nremoved directory '{dir}/'\n"
         ));
 
     assert!(!at.dir_exists(dir));

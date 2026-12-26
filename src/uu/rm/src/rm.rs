@@ -72,7 +72,7 @@ fn verbose_removed_file(path: &Path, options: &Options) -> UResult<()> {
     if options.verbose {
         write_verbose_line(&translate!(
             "rm-verbose-removed",
-            "file" => uucore::fs::normalize_path(path).quote()
+            "file" => path.quote()
         ))?;
     }
     Ok(())
@@ -83,7 +83,7 @@ fn verbose_removed_directory(path: &Path, options: &Options) -> UResult<()> {
     if options.verbose {
         write_verbose_line(&translate!(
             "rm-verbose-removed-directory",
-            "file" => uucore::fs::normalize_path(path).quote()
+            "file" => path.quote()
         ))?;
     }
     Ok(())
