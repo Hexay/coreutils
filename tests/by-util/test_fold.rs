@@ -1050,3 +1050,19 @@ fn test_fold_after_long_line_is_flushed(
         .succeeds()
         .stdout_is_bytes(expected);
 }
+
+#[rstest]
+#[case::utf8("-c", "a \rbbbé\n", "a \n\rbbb\né\n")]
+#[case::wide_character("-s", "a \rbb\u{4E2D}\n", "a \n\rbb\n\u{4E2D}\n")]
+#[case::invalid_byte("-c", b"a \rbbb\xff\n", b"a \n\rbbb\n\xff\n")]
+fn test_fold_spaces_after_carriage_return(
+    #[case] mode: &str,
+    #[case] input: impl Into<Vec<u8>>,
+    #[case] expected: impl AsRef<[u8]>,
+) {
+    new_ucmd!()
+        .args(&["-s", mode, "-w", "3"])
+        .pipe_in(input)
+        .succeeds()
+        .stdout_only_bytes(expected);
+}

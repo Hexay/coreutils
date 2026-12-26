@@ -622,7 +622,7 @@ fn process_utf8_chars<W: Write>(line: &str, ctx: &mut FoldContext<'_, W>) -> URe
             continue;
         }
 
-        if *ctx.col_count >= ctx.width {
+        while *ctx.col_count >= ctx.width {
             emit_output(ctx)?;
         }
 
@@ -642,7 +642,7 @@ fn process_utf8_chars<W: Write>(line: &str, ctx: &mut FoldContext<'_, W>) -> URe
             WidthMode::Characters => 1,
         };
 
-        if ctx.mode == WidthMode::Columns
+        while ctx.mode == WidthMode::Columns
             && added > 0
             && *ctx.col_count + added > ctx.width
             && !ctx.output.is_empty()
@@ -669,7 +669,7 @@ fn process_non_utf8_line<W: Write>(line: &[u8], ctx: &mut FoldContext<'_, W>) ->
             continue;
         }
 
-        if !matches!(byte, CR | 0x08) && *ctx.col_count >= ctx.width {
+        while !matches!(byte, CR | 0x08) && *ctx.col_count >= ctx.width {
             emit_output(ctx)?;
         }
 
