@@ -1785,3 +1785,17 @@ fn test_backup_dangling_symlink_source_physical_vs_logical() {
     assert_eq!(at.resolve_link("report"), "no_such_target");
     assert_eq!(at.read("report~"), "current\n");
 }
+
+#[test]
+#[cfg(unix)]
+fn test_ln_same_name_after_a_failed_link() {
+    let (at, mut ucmd) = at_and_ucmd!();
+    at.write("f", "f");
+    at.mkdir("dir");
+
+    ucmd.args(&["-t", "dir", "missing/f", "f"])
+        .fails_with_code(1)
+        .stderr_is("ln: failed to access 'missing/f': No such file or directory\n");
+
+    assert_eq!(at.read("dir/f"), "f");
+}

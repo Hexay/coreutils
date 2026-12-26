@@ -365,9 +365,9 @@ fn link_files_in_dir(files: &[PathBuf], target_dir: &Path, settings: &Settings) 
                 show_error!("{e}");
             }
             all_successful = false;
+        } else {
+            linked_destinations.insert(targetpath);
         }
-
-        linked_destinations.insert(targetpath);
     }
     if all_successful {
         Ok(())
